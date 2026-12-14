@@ -1084,9 +1084,9 @@ dependencies = [
 
 [[package]]
 name = "hyper"
-version = "1.12.0"
+version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c3e324da4c95177d6291d4c8730197c0d1822f8a9766814a4a44fa5ab797c9c"
+checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -1608,9 +1608,9 @@ dependencies = [
 
 [[package]]
 name = "netdev"
-version = "0.47.0"
+version = "0.48.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "98a4d13f8061600697d721c5fd45262aba533a7d4a7670e7c64fd02d68e4a9fb"
+checksum = "f5d2d03a8549713c9017d647eeb25c7e472c3fdb5ee35da3c2060c1b604b8ae8"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1926,22 +1926,22 @@ dependencies = [
 
 [[package]]
 name = "pin-project"
-version = "1.1.13"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2466b2336ed02bcdca6b294417127b90ec92038d1d5c4fbeac971a922e0e0924"
+checksum = "a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9"
 dependencies = [
  "pin-project-internal",
 ]
 
 [[package]]
 name = "pin-project-internal"
-version = "1.1.13"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c96395f0a926bc13b1c17622aaddda1ecb55d49c8f1bf9777e4d877800a43f8b"
+checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -2078,7 +2078,7 @@ dependencies = [
 [[package]]
 name = "prosody"
 version = "0.9.0"
-source = "git+https://github.com/prosody-events/prosody?rev=18887a54aa1acefd7d51c4168bd71c753cdd8849#18887a54aa1acefd7d51c4168bd71c753cdd8849"
+source = "git+https://github.com/prosody-events/prosody?rev=e4e48e77f4c80d015b07d7f9242724a56049f3bb#e4e48e77f4c80d015b07d7f9242724a56049f3bb"
 dependencies = [
  "ahash",
  "aho-corasick",
@@ -2116,7 +2116,7 @@ dependencies = [
  "prosody-macros",
  "prost",
  "quanta",
- "quick_cache 0.7.0",
+ "quick_cache 0.8.0",
  "rand 0.10.4",
  "rdkafka",
  "rmp-serde",
@@ -2171,7 +2171,7 @@ dependencies = [
 [[package]]
 name = "prosody-macros"
 version = "0.9.0"
-source = "git+https://github.com/prosody-events/prosody?rev=18887a54aa1acefd7d51c4168bd71c753cdd8849#18887a54aa1acefd7d51c4168bd71c753cdd8849"
+source = "git+https://github.com/prosody-events/prosody?rev=e4e48e77f4c80d015b07d7f9242724a56049f3bb#e4e48e77f4c80d015b07d7f9242724a56049f3bb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2287,14 +2287,14 @@ dependencies = [
 
 [[package]]
 name = "quick_cache"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "403c1a912fec895cafb223201e368234842acb9220aaf08ab042ae89ba5f135c"
+checksum = "61a4aa7efb13601e9a34f75e34003ebd96843e69c7bd0c6c82a2177b67a2eef5"
 dependencies = [
  "equivalent",
  "foldhash 0.2.0",
  "hashbrown 0.17.1",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
 ]
 
 [[package]]
@@ -2393,9 +2393,9 @@ dependencies = [
 
 [[package]]
 name = "rdkafka"
-version = "0.39.0"
+version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7956f9ac12b5712e50372d9749a3102f4810a8d42481c5eae3748d36d585bcf"
+checksum = "41efe6cce81066ae2e5ece4b64e8eee0602ef0f757506a04c0731c17d9dbd04f"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -2412,9 +2412,9 @@ dependencies = [
 
 [[package]]
 name = "rdkafka-sys"
-version = "4.10.0+2.12.1"
+version = "4.11.1+2.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e234cf318915c1059d4921ef7f75616b5219b10b46e9f3a511a15eb4b56a3f77"
+checksum = "88df612f0d688c1fe3a7926af3a5efbf53b9dc9f95843bb9acdeda0e9a868616"
 dependencies = [
  "cmake",
  "libc",
@@ -3136,9 +3136,9 @@ dependencies = [
 
 [[package]]
 name = "tonic"
-version = "0.14.9"
+version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2cdfc673aabd30fe8fee92e65837b644c37c5d47f0f97ae6d5e0f1237d15e1b"
+checksum = "4afa42e3e9b8699a6306ba7dc44fb6f276300b0e1ea1a53f6e7a1571575c7673"
 dependencies = [
  "async-trait",
  "axum",
@@ -3166,9 +3166,9 @@ dependencies = [
 
 [[package]]
 name = "tonic-build"
-version = "0.14.9"
+version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac6d916d206ed7bdda1778ddff9bda43303789c258877e7bc22fb44ee5c984b4"
+checksum = "a0b9d275c2aa9925b202586dcf4817db808c7d9bd81f23d7a5e06e45f6659cf6"
 dependencies = [
  "prettyplease 0.2.37",
  "proc-macro2",
@@ -3178,9 +3178,9 @@ dependencies = [
 
 [[package]]
 name = "tonic-health"
-version = "0.14.9"
+version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc97d645691d64d96db1afe386d0d2918ac84ab56e2c91e153f22f6349a378cd"
+checksum = "2ea03605624f4bc66b3ba086f7454353276dcf0c99b56ebd6c282c3703e59a66"
 dependencies = [
  "prost",
  "tokio",
@@ -3191,9 +3191,9 @@ dependencies = [
 
 [[package]]
 name = "tonic-prost"
-version = "0.14.9"
+version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eba464054e2226f182a34489b8b079bf4c6e3e7ab5fd7fc30e024f24aa92a484"
+checksum = "661635665bad9a3fe07d971e82b445144a7821a2e30658a8ba42ac16a7018179"
 dependencies = [
  "bytes",
  "prost",
@@ -3202,9 +3202,9 @@ dependencies = [
 
 [[package]]
 name = "tonic-prost-build"
-version = "0.14.9"
+version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ea216ddc448e08e7839ab09e20e60b06b6a1c32745ccb212c0ebd161c199f1b"
+checksum = "9dd5b286cbca4792d6754dd3d65bd3f5ecf0c5166b5e25494bff9458a3f7c87d"
 dependencies = [
  "prettyplease 0.2.37",
  "proc-macro2",
@@ -3218,9 +3218,9 @@ dependencies = [
 
 [[package]]
 name = "tonic-reflection"
-version = "0.14.9"
+version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7eb4700e220803efd45baf3babaa1958c79adc9e0fe6fbd4422f9188d1e57d26"
+checksum = "71f2f25ce56a36028d3938067ddc9959564de50e31c099dbbd6b9631c6eb7157"
 dependencies = [
  "prost",
  "prost-types",

@@ -91,4 +91,4 @@ lto = "fat"
 
 # Temporary: build against unreleased prosody main. Remove after release.
 [patch.crates-io]
-prosody = { git = "https://github.com/prosody-events/prosody", rev = "18887a54aa1acefd7d51c4168bd71c753cdd8849" }
+prosody = { git = "https://github.com/prosody-events/prosody", rev = "e4e48e77f4c80d015b07d7f9242724a56049f3bb" }
