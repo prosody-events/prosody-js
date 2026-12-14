@@ -94,7 +94,8 @@ export interface BatchDefinition<T extends Batch> {
 
 /**
  * Defines a batch from a class. Prosody constructs the class with `new` for
- * each object.
+ * each object. It reads the batch methods from the prototype when the client
+ * subscribes, so declare them as methods, not as fields.
  *
  * @param factory - A class whose prototype has `flush`.
  * @param options - The limits.

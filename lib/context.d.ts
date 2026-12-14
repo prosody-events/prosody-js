@@ -110,8 +110,10 @@ export declare class Context {
    * definition's factory makes the object at the first call in the attempt.
    * Later calls in the attempt, and the calls of a run, get the same object.
    *
-   * The object is valid only until the callback settles. A later use of it
-   * throws. A commit and the end of the attempt wait for the callback.
+   * The object is valid only until the callback settles. A later use of the
+   * object or of its methods throws. Do not keep a value that you read from
+   * it, such as an array. A commit and the end of the attempt wait for the
+   * callback.
    *
    * @param definition - A definition that the subscription registered.
    * @param callback - Adds work to the object.

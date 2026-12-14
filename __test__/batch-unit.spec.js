@@ -22,6 +22,11 @@ class Merged {
   async flush() {}
 }
 
+// A batch class whose `flush` is a field, not a method.
+class Fields {
+  flush = async () => {};
+}
+
 // A batch class with every method. Its size getter counts its reads.
 class Rows {
   static sizeReads = 0;
@@ -121,6 +126,7 @@ describe("batch definitions (unit)", () => {
   // `maxWaitMs`, and the reverse holds for `merge` without `size`.
   it.each([
     [batch(Rows, { maxWiat: 1 }), /batch option maxWiat/],
+    [batch(Fields), /no flush method/],
     [batch(Sized, { maxSize: 5 }), undefined],
     [batch(Sized, { maxWaitMs: 5 }), /merge/],
     [batch(Merged, { maxWaitMs: 5 }), undefined],
@@ -194,13 +200,16 @@ describe("Context batch, send, and commit (unit)", () => {
     const { context, leases } = await fakeContext([ROWS]);
 
     let escaped;
+    let add;
     const total = await context.batch(ROWS, (rows) => {
       escaped = rows;
+      add = rows.add;
       rows.add("a");
       return rows.rows.length;
     });
     expect(total).toBe(1);
     expect(() => escaped.add("b")).toThrow(TypeError);
+    expect(() => add("b")).toThrow(TypeError);
 
     const failure = new Error("callback failed");
     await expect(
@@ -233,6 +242,30 @@ describe("Context batch, send, and commit (unit)", () => {
 
     await context.commit();
     expect(commits).toHaveLength(1);
+  });
+
+  // Async work that a callback starts keeps its async context after the
+  // callback settles. Its commit and its lease do not wait for a lease.
+  it("allows a commit and a lease from work that outlives the callback", async () => {
+    const ROWS = batch(Rows);
+    const commits = [];
+    const { context, leases } = await fakeContext([ROWS], {
+      commit: async (carrier) => commits.push(carrier),
+    });
+
+    let start;
+    const started = new Promise((resolve) => (start = resolve));
+    let later;
+    await context.batch(ROWS, () => {
+      later = started.then(async () => {
+        await context.commit();
+        await context.batch(ROWS, () => {});
+      });
+    });
+    start();
+    await later;
+    expect(commits).toHaveLength(1);
+    expect(leases).toHaveLength(2);
   });
 
   it("rejects a definition that the subscription did not register", async () => {

@@ -926,8 +926,9 @@ await client.subscribe(
 );
 ```
 
-A class has `flush` on its prototype, and Prosody constructs it with `new`. Any other function is a factory. It can be
-async and do I/O, such as `async () => new LedgerTx(await pool.begin())`.
+Prosody constructs a class with `new`, and it reads the batch methods from the class prototype when you subscribe. So
+declare them as methods, not as arrow-function fields. Any other function is a factory. It can be async and do I/O,
+such as `async () => new LedgerTx(await pool.begin())`.
 
 | Member             | Required         | Prosody calls it                                                      |
 | ------------------ | ---------------- | --------------------------------------------------------------------- |
@@ -943,8 +944,9 @@ its size reaches the limit. `maxWaitMs` lets the objects of several keys wait th
 changes only the receiver, as `Array.prototype.push` does, and reads `other`. A rejected `flush` fails the attempt, and
 Prosody retries the event. A `PermanentError` from a batch method is permanent, as from a handler.
 
-The object is valid only until the callback settles. A later use throws a `TypeError`. A commit and the end of the
-attempt wait for the callback. So `context.commit()`, or a second `context.batch()` call with the same definition,
+The object is valid only until the callback settles. A later use of the object or of its methods throws a `TypeError`.
+Do not keep a value that you read from it, such as an array. Prosody does not flush work that you add after the
+callback. A commit and the end of the attempt wait for the callback. So `context.commit()`, or a second `context.batch()` call with the same definition,
 inside the callback throws a `TransientError` at once.
 
 ### Held sends and checkpoints
