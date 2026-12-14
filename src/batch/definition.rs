@@ -1,6 +1,6 @@
 //! The batch definitions of a subscription and the factory of each one.
 
-use super::{BatchBridge, BatchCallArgs, BatchObjectArgs, Held, JsBatch, Step, method_error};
+use super::{BatchBridge, BatchCallArgs, BatchObjectArgs, Held, JsBatch, Step};
 use crate::handler::Classifier;
 use crate::number::{milliseconds, whole};
 use napi::bindgen_prelude::{Function, Promise};
@@ -74,11 +74,8 @@ impl DynFactory for JsFactory {
     fn make(&self) -> Step<'static, Box<dyn DynBatch>> {
         let (factory, bridge) = (Arc::clone(&self.make), Arc::clone(&self.bridge));
         Box::pin(async move {
-            let result = async { factory.call_async(()).await?.await };
-            let made = match result.await {
-                Ok(made) => made,
-                Err(error) => return Err(method_error(bridge.classifier.classify(error).await)),
-            };
+            let made = async { factory.call_async(()).await?.await };
+            let made = bridge.settle(made.await).await?;
             let held = Held {
                 id: made.id,
                 bridge,

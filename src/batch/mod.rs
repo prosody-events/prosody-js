@@ -112,6 +112,17 @@ impl JsBatch {
     }
 }
 
+impl BatchBridge {
+    /// Classifies the error of a JavaScript call by the handler
+    /// classification.
+    async fn settle<T>(&self, result: napi::Result<T>) -> Result<T, ErasedBatchError> {
+        match result {
+            Ok(value) => Ok(value),
+            Err(error) => Err(method_error(self.classifier.classify(error).await)),
+        }
+    }
+}
+
 impl Held {
     /// Calls `step` on the object and waits for its promise.
     async fn call(
@@ -128,10 +139,7 @@ impl Held {
                 .await?;
             promise.await
         };
-        match call.await {
-            Ok(()) => Ok(()),
-            Err(error) => Err(method_error(self.bridge.classifier.classify(error).await)),
-        }
+        self.bridge.settle(call.await).await
     }
 
     /// Calls `step` with a cancel signal. When `cancel` fires, the
@@ -173,11 +181,8 @@ impl DynBatch for JsBatch {
                 let promise = held.bridge.size.call_async((held.id,)).await?;
                 promise.await
             };
-            match size.await {
-                Ok(size) => whole::<usize>(size, "size")
-                    .map_err(|error| method_error(JsHandlerError::from(error))),
-                Err(error) => Err(method_error(held.bridge.classifier.classify(error).await)),
-            }
+            let size = held.bridge.settle(size.await).await?;
+            whole::<usize>(size, "size").map_err(|error| method_error(JsHandlerError::from(error)))
         })
     }
 
