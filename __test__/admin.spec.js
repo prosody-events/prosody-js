@@ -34,4 +34,14 @@ describe("AdminClient", () => {
       ).rejects.toThrow("must be a whole number");
     },
   );
+
+  // Prosody checks the idle limit when it builds the client, so the second
+  // value fails. This shows that the option reaches Prosody.
+  it("passes kafkaConnectionsMaxIdleMs to Prosody", () => {
+    const create = (kafkaConnectionsMaxIdleMs) => () =>
+      new AdminClient(BOOTSTRAP_SERVERS, { kafkaConnectionsMaxIdleMs });
+    expect(create(62_000)).not.toThrow();
+    expect(create(1_000)).toThrow(/connections_max_idle/);
+    expect(create(-1)).toThrow("kafkaConnectionsMaxIdleMs: ");
+  });
 });

@@ -47,6 +47,7 @@ const {
   PublishedSet,
   PublishedValue,
 } = require("./lib/state/published");
+const { batch } = require("./lib/batch");
 const { Context } = require("./lib/context");
 const { ProsodyClient } = require("./lib/client");
 
@@ -69,6 +70,7 @@ module.exports = {
   SetState,
   TransientStateError,
   ValueState,
+  batch,
   deque,
   getCurrentLogger,
   flushTelemetry,

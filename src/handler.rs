@@ -9,14 +9,15 @@
 use crate::context::NativeContext;
 use crate::message::{ExciseMessage, Message};
 use crate::timer::Timer;
-use napi::bindgen_prelude::{FromNapiValue, Function, Object, Promise};
-use napi::sys::{napi_env, napi_value};
+use napi::bindgen_prelude::{Function, Promise};
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi::{Error, Status};
 use napi_derive::napi;
 use opentelemetry::propagation::{TextMapCompositePropagator, TextMapPropagator};
+use prosody::batch::erased::ErasedHandle;
 use prosody::codec::BinaryPayload;
 use prosody::consumer::DemandType;
+use prosody::consumer::event_context::ErasedCategory;
 use prosody::consumer::event_context::EventContext;
 use prosody::consumer::message::ConsumerMessage;
 use prosody::consumer::middleware::FallibleHandler;
@@ -135,33 +136,37 @@ struct JsHandlerInner {
         false,
         HANDLE_QUEUE_SIZE,
     >,
-    is_permanent: ThreadsafeFunction<
-        IsPermanentArgs,
-        bool,
-        IsPermanentArgs,
-        Status,
-        false,
-        false,
-        PERM_QUEUE_SIZE,
-    >,
+    classifier: Classifier,
     propagator: Arc<TextMapCompositePropagator>,
 }
+
+type IsPermanentFunction = ThreadsafeFunction<
+    IsPermanentArgs,
+    bool,
+    IsPermanentArgs,
+    Status,
+    false,
+    false,
+    PERM_QUEUE_SIZE,
+>;
+
+/// Classifies a JavaScript error as permanent or transient through the
+/// handler's `isPermanent` callback. Handler and batch method failures share
+/// it, so both follow one classification.
+#[derive(Clone)]
+pub struct Classifier(Arc<IsPermanentFunction>);
 
 /// Handles the interaction between Rust and JavaScript for message processing.
 ///
 /// This struct manages thread-safe JavaScript function calls for processing
 /// Kafka messages and timer events. It implements the `FallibleHandler` trait
 /// to integrate with the Prosody consumer framework.
+#[derive(Clone)]
 pub struct JsHandler {
     inner: Arc<JsHandlerInner>,
-}
-
-impl Clone for JsHandler {
-    fn clone(&self) -> Self {
-        Self {
-            inner: Arc::clone(&self.inner),
-        }
-    }
+    /// The handles of the subscription's batch definitions, in the order of
+    /// the definitions. The handler context leases objects through them.
+    batches: Arc<[ErasedHandle]>,
 }
 
 impl JsHandler {
@@ -206,37 +211,27 @@ impl JsHandler {
                 on_message,
                 on_excise,
                 on_timer,
-                is_permanent,
+                classifier: Classifier(Arc::new(is_permanent)),
                 propagator: Arc::new(new_propagator()),
             }),
+            batches: Arc::from([]),
         })
     }
 
-    /// Categorizes an error as permanent or transient by calling the JavaScript
-    /// `is_permanent` function.
+    /// The classifier of the handler's errors.
+    pub fn classifier(&self) -> Classifier {
+        self.inner.classifier.clone()
+    }
+
+    /// Gives the handler the handles of its subscription's batch definitions.
     ///
-    /// This method allows JavaScript code to determine whether an error should
-    /// trigger retries (transient) or be treated as unrecoverable
-    /// (permanent).
-    ///
-    /// @param error The error to categorize.
-    /// @returns A `JsHandlerError` indicating whether the error is permanent or
-    /// transient.
-    /// @throws Returns a `napi::Result<JsHandlerError>` if the JavaScript
-    /// function call fails.
-    async fn categorize_error(&self, error: Error) -> napi::Result<JsHandlerError> {
-        let message = error
-            .cause
-            .as_ref()
-            .map(|c| c.reason.clone())
-            .filter(|r| !r.is_empty())
-            .unwrap_or_else(|| error.reason.clone());
-        let is_permanent = self.inner.is_permanent.call_async((error,)).await?;
-        Ok(if is_permanent {
-            JsHandlerError::Permanent(message)
-        } else {
-            JsHandlerError::Js(message)
-        })
+    /// @param batches The handles, in the order of the definitions.
+    /// @returns The handler with the handles.
+    pub fn with_batches(self, batches: Vec<ErasedHandle>) -> Self {
+        Self {
+            batches: batches.into(),
+            ..self
+        }
     }
 
     /// Calls one JavaScript event callback under the event span.
@@ -262,8 +257,12 @@ impl JsHandler {
         F: FnOnce(NativeContext, HashMap<String, String>) -> Fut,
         Fut: Future<Output = napi::Result<Promise<String>>>,
     {
-        let native_context =
-            NativeContext::new(context.boxed(), demand, Arc::clone(&self.inner.propagator));
+        let native_context = NativeContext::new(
+            context.boxed(),
+            demand,
+            Arc::clone(&self.inner.propagator),
+            Arc::clone(&self.batches),
+        );
         let mut carrier = HashMap::with_capacity(2);
         self.inner
             .propagator
@@ -277,58 +276,29 @@ impl JsHandler {
             )),
             Err(error) => {
                 error!(error = %error, "{failure}");
-                Err(self.categorize_error(error).await?)
+                Err(self.inner.classifier.classify(error).await)
             }
         }
     }
 }
 
-impl FromNapiValue for JsHandler {
-    // SAFETY: This implementation is safe because:
-    // 1. We validate the input by calling JsObject::from_napi_value, which
-    //    performs proper type checking and will return an error if the
-    //    napi_value is not a valid JavaScript object
-    // 2. The napi_env and napi_value parameters are guaranteed to be valid by
-    //    the N-API runtime when this method is called through the NAPI-RS
-    //    framework
-    // 3. We only access object properties using safe NAPI-RS methods
-    //    (get_named_property) which validate property existence and types
-    // 4. The conversion to NativeHandler is temporary and only used to create
-    //    the thread-safe JsHandler
-    // 5. All JavaScript function references are immediately converted to
-    //    ThreadsafeFunction objects which are safe to use across threads
-    // 6. No raw pointers or memory are directly manipulated - all operations go
-    //    through validated NAPI-RS APIs
-    #[expect(
-        unsafe_code,
-        reason = "napi declares FromNapiValue::from_napi_value as an unsafe fn"
-    )]
-    unsafe fn from_napi_value(env: napi_env, napi_val: napi_value) -> napi::Result<Self> {
-        let obj = Object::from_raw(env, napi_val);
-        let on_message = obj
-            .get("onMessage")?
-            .ok_or_else(|| Error::from_reason("onMessage property missing"))?;
-
-        let on_timer = obj
-            .get("onTimer")?
-            .ok_or_else(|| Error::from_reason("onTimer property missing"))?;
-
-        let on_excise = obj
-            .get("onExcise")?
-            .ok_or_else(|| Error::from_reason("onExcise property missing"))?;
-
-        let is_permanent = obj
-            .get("isPermanent")?
-            .ok_or_else(|| Error::from_reason("isPermanent property missing"))?;
-
-        let native_handler = NativeHandler {
-            on_message,
-            on_excise,
-            on_timer,
-            is_permanent,
-        };
-
-        Self::new(&native_handler)
+impl Classifier {
+    /// Classifies a JavaScript error by calling the `isPermanent` callback. An
+    /// error that the callback cannot classify is transient.
+    ///
+    /// @param error The rejection of a JavaScript callback.
+    /// @returns The classified error, with the JavaScript error message.
+    pub async fn classify(&self, error: Error) -> JsHandlerError {
+        let message = error
+            .cause
+            .as_ref()
+            .map(|c| c.reason.clone())
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| error.reason.clone());
+        match self.0.call_async((error,)).await {
+            Ok(true) => JsHandlerError::Permanent(message),
+            Ok(false) | Err(_) => JsHandlerError::Js(message),
+        }
     }
 }
 
@@ -496,6 +466,15 @@ impl ClassifyError for JsHandlerError {
         match self {
             JsHandlerError::Js(_) => ErrorCategory::Transient,
             JsHandlerError::Permanent(_) => ErrorCategory::Permanent,
+        }
+    }
+}
+
+impl From<&JsHandlerError> for ErasedCategory {
+    fn from(error: &JsHandlerError) -> Self {
+        match error {
+            JsHandlerError::Js(_) => ErasedCategory::Transient,
+            JsHandlerError::Permanent(_) => ErasedCategory::Permanent,
         }
     }
 }

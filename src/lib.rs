@@ -22,6 +22,9 @@ use tokio::runtime::Builder;
 /// Module for handling administrative operations on a Prosody cluster.
 mod admin;
 
+/// Module exposing batch objects that JavaScript defines.
+mod batch;
+
 /// Module for managing client-side operations and interactions with the message
 /// broker.
 mod client;
@@ -49,6 +52,9 @@ mod published;
 
 /// Module exposing keyed-state collections and scan cursors to JavaScript.
 mod state;
+
+/// Module converting the subscription object that JavaScript passes.
+mod subscription;
 
 /// Module dealing with timer-related functionality and structures.
 mod timer;

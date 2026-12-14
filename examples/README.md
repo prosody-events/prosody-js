@@ -13,3 +13,5 @@ yarn typecheck
 - `keyed-state.ts` demonstrates application payload typing across a handler and
   JSON- and message-backed state.
 - `windowing.ts` is the complete burst-windowing example shown in the README.
+- `batch.ts` shows batch objects from a class and from a factory, a held send,
+  and a checkpoint.

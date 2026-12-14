@@ -19,6 +19,15 @@ pub struct TopicOptions {
     pub retention_ms: Option<f64>,
 }
 
+/// Optional settings for an admin client.
+#[napi(object)]
+pub struct AdminOptions {
+    /// Time in milliseconds after which the client closes an idle broker
+    /// connection. Uses `PROSODY_KAFKA_CONNECTIONS_MAX_IDLE` when omitted,
+    /// then no limit.
+    pub kafka_connections_max_idle_ms: Option<f64>,
+}
+
 /// Represents a client for performing administrative operations on a Prosody
 /// cluster.
 #[napi]
@@ -31,16 +40,26 @@ impl AdminClient {
     /// Creates a new `AdminClient` instance.
     ///
     /// @param bootstrapServers - A single server address or an array of server
-    /// addresses to connect to. @throws Error if the client cannot be
-    /// created.
+    /// addresses to connect to.
+    /// @param options - The idle limit of broker connections.
+    /// @throws Error if the client cannot be created.
     #[napi(constructor, writable = false)]
-    pub fn new(bootstrap_servers: Either<String, Vec<String>>) -> napi::Result<Self> {
+    pub fn new(
+        bootstrap_servers: Either<String, Vec<String>>,
+        options: Option<AdminOptions>,
+    ) -> napi::Result<Self> {
         let bootstrap_servers = match bootstrap_servers {
             Either::A(server) => vec![server],
             Either::B(servers) => servers,
         };
 
-        let admin_config = AdminConfiguration::new(bootstrap_servers)
+        let mut builder = AdminConfiguration::builder();
+        builder.bootstrap_servers(bootstrap_servers);
+        if let Some(value) = options.and_then(|options| options.kafka_connections_max_idle_ms) {
+            builder.connections_max_idle(Some(milliseconds(value, "kafkaConnectionsMaxIdleMs")?));
+        }
+        let admin_config = builder
+            .build()
             .map_err(|e| Error::from_reason(e.to_string()))?;
 
         let client = ProsodyAdminClient::new(&admin_config)

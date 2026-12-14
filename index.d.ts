@@ -11,6 +11,7 @@ import type {
 
 export { AdminClient } from "./bindings";
 export type {
+  AdminOptions,
   Configuration,
   ReadCacheConfiguration,
   Timer,
@@ -46,6 +47,7 @@ export function initialize(): void;
 
 export * from "./lib/payload";
 export * from "./lib/context";
+export * from "./lib/batch";
 export * from "./lib/state/query";
 export * from "./lib/state/handle";
 export * from "./lib/state/definitions";

@@ -90,6 +90,10 @@ pub fn build_consumer_config(config: &Configuration) -> Result<ConsumerConfigura
         builder.fetch_wait(milliseconds(value, "fetchWaitMs")?);
     }
 
+    if let Some(value) = config.kafka_connections_max_idle_ms {
+        builder.connections_max_idle(Some(milliseconds(value, "kafkaConnectionsMaxIdleMs")?));
+    }
+
     if let Some(probe_port) = config.probe_port {
         builder.probe_port(match probe_port {
             Either::A(port) => Some(whole::<u16>(port, "probePort")?),
@@ -115,6 +119,7 @@ pub fn build_consumer_config(config: &Configuration) -> Result<ConsumerConfigura
 
     if config.loader_cache_size.is_some()
         || config.loader_seek_timeout_ms.is_some()
+        || config.loader_cassandra_ttl_seconds.is_some()
         || config.loader_discard_threshold.is_some()
     {
         let mut loader = KafkaLoaderConfiguration::builder();
@@ -123,6 +128,9 @@ pub fn build_consumer_config(config: &Configuration) -> Result<ConsumerConfigura
         }
         if let Some(value) = config.loader_seek_timeout_ms {
             loader.seek_timeout(milliseconds(value, "loaderSeekTimeoutMs")?);
+        }
+        if let Some(value) = config.loader_cassandra_ttl_seconds {
+            loader.cassandra_ttl(seconds(value, "loaderCassandraTtlSeconds")?);
         }
         if let Some(value) = config.loader_discard_threshold {
             loader.discard_threshold(whole::<i64>(value, "loaderDiscardThreshold")?);
@@ -186,6 +194,10 @@ fn build_scheduler_config(config: &Configuration) -> Result<SchedulerConfigurati
 
     if let Some(value) = config.max_concurrency {
         builder.max_concurrency(whole::<usize>(value, "maxConcurrency")?);
+    }
+
+    if let Some(value) = config.max_run_length {
+        builder.max_run_length(Some(whole::<usize>(value, "maxRunLength")?));
     }
 
     if let Some(failure_weight) = config.scheduler_failure_weight {

@@ -2078,8 +2078,7 @@ dependencies = [
 [[package]]
 name = "prosody"
 version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99914c9da8f875b982290016f201dbba5c28010a0b7c3de30fe5718f9fad5b37"
+source = "git+https://github.com/prosody-events/prosody?rev=18887a54aa1acefd7d51c4168bd71c753cdd8849#18887a54aa1acefd7d51c4168bd71c753cdd8849"
 dependencies = [
  "ahash",
  "aho-corasick",
@@ -2172,8 +2171,7 @@ dependencies = [
 [[package]]
 name = "prosody-macros"
 version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9dc572d698ad7fa387e5564ffd7397f5aab23b9fc5a3af0e9cd21522be85cb1a"
+source = "git+https://github.com/prosody-events/prosody?rev=18887a54aa1acefd7d51c4168bd71c753cdd8849#18887a54aa1acefd7d51c4168bd71c753cdd8849"
 dependencies = [
  "proc-macro2",
  "quote",

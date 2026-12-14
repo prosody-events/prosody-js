@@ -8,6 +8,7 @@ use crate::published::{
     NativePublishedDeque, NativePublishedMap, NativePublishedSet, NativePublishedValue,
 };
 use crate::state::state_error;
+use crate::subscription::JsSubscription;
 use napi::bindgen_prelude::Promise;
 use napi::{Error, Result};
 use napi_derive::napi;
@@ -361,8 +362,10 @@ impl NativeClient {
     /// Subscribes to receive messages using the provided event handler.
     ///
     /// @param eventHandler - The event handler to process received messages and
-    /// timers @returns A promise that resolves when the subscription is
-    /// established @throws Error if the subscription fails
+    /// timers, and the batch definitions it registers.
+    /// @returns A promise that resolves when the subscription is established.
+    /// @throws Error if a batch definition is invalid or the subscription
+    /// fails.
     #[napi(
         writable = false,
         ts_args_type = "eventHandler: { onMessage: (err: null | Error, args: [NativeContext, \
@@ -370,11 +373,15 @@ impl NativeClient {
                         null | Error, args: [NativeContext, ExciseMessage, Record<string, \
                         string>]) => Promise<string>; onTimer: (err: null | Error, args: \
                         [NativeContext, Timer, Record<string, string>]) => Promise<string>; \
-                        isPermanent: (args: [Error]) => boolean }"
+                        isPermanent: (args: [Error]) => boolean; batches: NativeBatches }"
     )]
-    pub async fn subscribe(&self, event_handler: JsHandler) -> Result<()> {
+    pub async fn subscribe(&self, event_handler: JsSubscription) -> Result<()> {
+        let JsSubscription {
+            handler,
+            definitions,
+        } = event_handler;
         self.client
-            .subscribe(event_handler)
+            .subscribe_with(definitions, move |handles| handler.with_batches(handles))
             .await
             .map_err(|error| Error::from_reason(error.to_string()))
     }
