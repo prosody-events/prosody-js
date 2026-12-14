@@ -34,9 +34,6 @@ use tracing_opentelemetry::OpenTelemetrySpanExt;
 /// Maximum number of queued handler function calls.
 pub const HANDLE_QUEUE_SIZE: usize = 64;
 
-/// Maximum number of queued error classification function calls.
-pub const PERM_QUEUE_SIZE: usize = 64;
-
 /// The log text for a failed message or excise callback.
 const RECORD_FAILURE: &str = "record handler error";
 
@@ -140,19 +137,14 @@ struct JsHandlerInner {
     propagator: Arc<TextMapCompositePropagator>,
 }
 
-type IsPermanentFunction = ThreadsafeFunction<
-    IsPermanentArgs,
-    bool,
-    IsPermanentArgs,
-    Status,
-    false,
-    false,
-    PERM_QUEUE_SIZE,
->;
+type IsPermanentFunction =
+    ThreadsafeFunction<IsPermanentArgs, bool, IsPermanentArgs, Status, false>;
 
 /// Classifies a JavaScript error as permanent or transient through the
 /// handler's `isPermanent` callback. Handler and batch method failures share
-/// it, so both follow one classification.
+/// it, so both follow one classification. Its queue is unbounded, so a busy
+/// event loop never makes a permanent error transient. Failed attempts bound
+/// the queued calls.
 #[derive(Clone)]
 pub struct Classifier(Arc<IsPermanentFunction>);
 
@@ -203,7 +195,6 @@ impl JsHandler {
         let is_permanent = event_handler
             .is_permanent
             .build_threadsafe_function()
-            .max_queue_size()
             .build()?;
 
         Ok(Self {
