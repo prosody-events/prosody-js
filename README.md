@@ -204,8 +204,13 @@ When several messages of one key wait, Prosody processes them as one run. It sti
 message, in order. It saves keyed state and commits offsets once for the whole run, so a hot key clears a backlog
 faster. `maxRunLength` sets the most messages in one run, from 1 to 512. The value `1` turns runs off.
 
-When a run fails, Prosody processes each message of the run again, alone. Your handler must accept a second call for
-the same message, as it already must for a retry.
+When a later message of a run fails, the messages before it still complete. Prosody saves their keyed state, sends,
+and offsets. Only the failed message goes through the normal retry or defer path. When the first message fails, or the
+run fails as a whole, Prosody processes each message of the run again, alone.
+
+If the failed message already added work to a batch object, Prosody cannot take back only that part. It then runs the
+earlier messages again as a shorter run with new batch objects. A `context.commit()` checkpoint in such a message can
+apply again. Your handler must accept a second call for the same message, as it already must for a retry.
 
 ## Configuration
 

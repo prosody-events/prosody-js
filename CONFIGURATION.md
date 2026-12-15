@@ -70,7 +70,7 @@ Set `subsystem` to make this client answer requests. Without it, the client cons
 
 ## Retry
 
-Retry backoff applies in pipeline and low-latency modes. `maxRetries` controls how many retries low-latency mode performs before routing the failure to `failureTopic`. Pipeline mode uses deferral and does not use this limit.
+Retry backoff applies in pipeline and low-latency modes. `maxRetries` controls how many retries low-latency mode performs before routing the failure to `failureTopic`. Pipeline mode does not use this limit: it retries a transient error with no limit and uses deferral.
 
 | Option / Environment Variable                 | Description                                             | Default |
 | --------------------------------------------- | ------------------------------------------------------- | ------- |
@@ -80,14 +80,14 @@ Retry backoff applies in pipeline and low-latency modes. `maxRetries` controls h
 
 ## Deferral (Pipeline Mode)
 
-| Option / Environment Variable                               | Description                                                    | Default |
-| ----------------------------------------------------------- | -------------------------------------------------------------- | ------- |
-| `deferEnabled` / `PROSODY_DEFER_ENABLED`                    | Enable deferral for new messages                               | true    |
-| `deferBaseMs` / `PROSODY_DEFER_BASE`                        | Wait this long before first deferred retry                     | 1s      |
-| `deferMaxDelayMs` / `PROSODY_DEFER_MAX_DELAY`               | Never wait longer than this                                    | 24h     |
-| `deferFailureThreshold` / `PROSODY_DEFER_FAILURE_THRESHOLD` | Disable deferral when failure rate exceeds this                | 0.9     |
-| `deferFailureWindowMs` / `PROSODY_DEFER_FAILURE_WINDOW`     | Measure failure rate over this time window                     | 5m      |
-| `deferStoreCacheSize` / `PROSODY_DEFER_STORE_CACHE_SIZE`    | Maximum deferred store cache entries per Cassandra defer store | 8192    |
+| Option / Environment Variable                               | Description                                                                                       | Default |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- |
+| `deferEnabled` / `PROSODY_DEFER_ENABLED`                    | Enable deferral for new messages                                                                  | true    |
+| `deferBaseMs` / `PROSODY_DEFER_BASE`                        | Wait this long before first deferred retry                                                        | 1s      |
+| `deferMaxDelayMs` / `PROSODY_DEFER_MAX_DELAY`               | Never wait longer than this                                                                       | 24h     |
+| `deferFailureThreshold` / `PROSODY_DEFER_FAILURE_THRESHOLD` | Disable deferral when failure rate exceeds this                                                   | 0.9     |
+| `deferFailureWindowMs` / `PROSODY_DEFER_FAILURE_WINDOW`     | Measure failure rate over this time window                                                        | 5m      |
+| `deferStoreCacheSize` / `PROSODY_DEFER_STORE_CACHE_SIZE`    | Entries in each of the two defer caches (messages, timers) per consumer, shared by all partitions | 8192    |
 
 ## Kafka Message Loader (All Modes)
 

@@ -128,7 +128,8 @@ pub struct Configuration {
     /// Initial delay for exponential backoff in retries in milliseconds.
     pub retry_base_ms: Option<f64>,
 
-    /// Maximum number of retries.
+    /// Retries in low-latency mode before Prosody routes the failure to the
+    /// failure topic. Pipeline mode retries a transient error with no limit.
     pub max_retries: Option<f64>,
 
     /// Maximum delay between retries in milliseconds.
@@ -225,8 +226,9 @@ pub struct Configuration {
     /// Sliding window duration (in milliseconds) for failure rate tracking.
     pub defer_failure_window_ms: Option<f64>,
 
-    /// Maximum deferred store cache entries per Cassandra defer store.
-    /// Env: `PROSODY_DEFER_STORE_CACHE_SIZE`. Default: 8192.
+    /// Entries in each of the two defer caches of a consumer: deferred
+    /// messages and deferred timers. All partitions of the consumer share
+    /// them. Env: `PROSODY_DEFER_STORE_CACHE_SIZE`. Default: 8192.
     pub defer_store_cache_size: Option<f64>,
 
     // Kafka message loader configuration
