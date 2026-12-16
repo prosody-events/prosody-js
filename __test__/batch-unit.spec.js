@@ -96,19 +96,20 @@ describe("batch definitions (unit)", () => {
   });
 
   // The camelCase options become Prosody's names. Any other key passes
-  // unchanged, so Prosody can reject it.
+  // quoted, so Prosody rejects it, and it sets no value.
   it("passes the option keys to Prosody with Prosody's names", () => {
     const ROWS = batch(Rows, {
       maxWaitMs: 50,
       maxSize: 10,
       maxMessages: 4,
       maxWiat: 1,
+      max_size: 99,
     });
     const [native] = batchRegistry([ROWS]).native.definitions;
     expect(native).toMatchObject({
       name: "Rows",
       classMethods: methodsOf(Rows.prototype),
-      keys: ["max_wait", "max_size", "max_messages", "maxWiat"],
+      keys: ["max_wait", "max_size", "max_messages", '"maxWiat"', '"max_size"'],
       maxWaitMs: 50,
       maxSize: 10,
       maxMessages: 4,
@@ -132,7 +133,8 @@ describe("batch definitions (unit)", () => {
   // subscribes. A class with `size` and no `merge` takes `maxSize` but not
   // `maxWaitMs`, and the reverse holds for `merge` without `size`.
   it.each([
-    [batch(Rows, { maxWiat: 1 }), /batch option maxWiat/],
+    [batch(Rows, { maxWiat: 1 }), /batch option "maxWiat"/],
+    [batch(Rows, { max_size: 1 }), /batch option "max_size"/],
     [batch(Fields), /no flush method/],
     [batch(Sized, { maxSize: 5 }), undefined],
     [batch(Sized, { maxWaitMs: 5 }), /merge/],
