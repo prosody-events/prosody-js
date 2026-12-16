@@ -3,9 +3,11 @@ const {
   PermanentError,
   ProsodyClient,
   TransientError,
+  TransientStateError,
   batch,
 } = require("../index.js");
 const { METHOD_BITS, batchRegistry, methodsOf } = require("../lib/batch");
+const { StateHandle } = require("../lib/state/handle");
 const { mockConfig } = require("./support");
 
 // Batch classes with one optional method each.
@@ -258,28 +260,31 @@ describe("Context batch, send, and commit (unit)", () => {
     await expect(total).resolves.toBe(1);
   });
 
-  // A second lease of one definition inside its own callback, or a commit
-  // there, waits for the open lease. Both fail at once instead.
+  // A second lease of one definition inside its own callback, or a context
+  // or state handle commit there, waits for the open lease. Each fails at
+  // once instead.
   it("refuses a nested lease of the same definition and a nested commit", async () => {
     const ROWS = batch(Rows);
     const OTHER = batch(class Other extends Rows {});
     const commits = [];
-    const { context, leases } = await fakeContext([ROWS, OTHER], {
-      commit: async (carrier) => commits.push(carrier),
-    });
+    const commit = async (carrier) => commits.push(carrier);
+    const { context, leases } = await fakeContext([ROWS, OTHER], { commit });
+    const handle = new StateHandle({ commit });
 
     await context.batch(ROWS, async () => {
       await expect(context.batch(ROWS, () => {})).rejects.toBeInstanceOf(
         TransientError,
       );
       await expect(context.commit()).rejects.toThrow(/batch callback/);
+      await expect(handle.commit()).rejects.toBeInstanceOf(TransientStateError);
       await context.batch(OTHER, () => {});
     });
     expect(leases).toHaveLength(2);
     expect(commits).toHaveLength(0);
 
     await context.commit();
-    expect(commits).toHaveLength(1);
+    await handle.commit();
+    expect(commits).toHaveLength(2);
   });
 
   // Async work that a callback starts keeps its async context after the

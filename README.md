@@ -951,8 +951,9 @@ Prosody retries the event. A `PermanentError` from a batch method is permanent, 
 
 The object is valid only until the callback settles. A later use of the object or of its methods throws a `TypeError`.
 Do not keep a value that you read from it, such as an array or a method of a frozen object. Prosody does not flush work
-that you add after the callback. A commit and the end of the attempt wait for the callback. So `context.commit()`, or a
-second `context.batch()` call with the same definition, inside the callback throws a `TransientError` at once.
+that you add after the callback. A commit and the end of the attempt wait for the callback. So `context.commit()`, a
+state handle's `commit()`, or a second `context.batch()` call with the same definition, inside the callback throws a
+`TransientError` at once.
 
 ### Held sends and checkpoints
 
