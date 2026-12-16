@@ -27,6 +27,13 @@ class Fields {
   flush = async () => {};
 }
 
+// A class as a compiler emits it for ES5: a function that requires `new`,
+// with `flush` as a field.
+function Compiled() {
+  if (!new.target) throw new TypeError("Cannot call a class as a function");
+  this.flush = async () => {};
+}
+
 // A batch class with every method. Its size getter counts its reads.
 class Rows {
   static sizeReads = 0;
@@ -157,6 +164,15 @@ describe("batch registry (unit)", () => {
 
     native.release([id]);
     expect(objects.has(id)).toBe(false);
+  });
+
+  // A compiled class is a function that requires `new`, so Prosody
+  // constructs each function that has a prototype.
+  it("constructs a class that a compiler emits as a function", async () => {
+    const { native, objects } = batchRegistry([batch(Compiled)]);
+    const { id, methods } = await native.definitions[0].make();
+    expect(objects.get(id)).toBeInstanceOf(Compiled);
+    expect(methods).toBe(METHOD_BITS.flush);
   });
 
   it("rejects a factory result that is not an object", async () => {
