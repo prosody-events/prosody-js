@@ -112,8 +112,8 @@ export declare class Context {
    *
    * The object is valid only until the callback settles. A later use of the
    * object or of its methods throws. Do not keep a value that you read from
-   * it, such as an array. A commit and the end of the attempt wait for the
-   * callback.
+   * it, such as an array or a method of a frozen object. A commit and the
+   * end of the attempt wait for the callback.
    *
    * @param definition - A definition that the subscription registered.
    * @param callback - Adds work to the object.

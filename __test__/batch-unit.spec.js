@@ -220,6 +220,26 @@ describe("Context batch, send, and commit (unit)", () => {
     expect(leases.map((lease) => lease.released)).toEqual([1, 1]);
   });
 
+  // A proxy must return a frozen method itself, so the callback can still
+  // use a frozen object.
+  it("gives the callback the methods of a frozen object", async () => {
+    const FROZEN = batch(() =>
+      Object.freeze({
+        rows: [],
+        add(row) {
+          this.rows.push(row);
+        },
+        async flush() {},
+      }),
+    );
+    const { context } = await fakeContext([FROZEN]);
+    const total = context.batch(FROZEN, (rows) => {
+      rows.add("a");
+      return rows.rows.length;
+    });
+    await expect(total).resolves.toBe(1);
+  });
+
   // A second lease of one definition inside its own callback, or a commit
   // there, waits for the open lease. Both fail at once instead.
   it("refuses a nested lease of the same definition and a nested commit", async () => {
