@@ -215,6 +215,8 @@ impl JsHandler {
     }
 
     /// Gives the handler the handles of its subscription's batch definitions.
+    /// Prosody makes the handles only in `subscribe_with`, and the
+    /// definitions need the classifier first, so a new handler has none.
     ///
     /// @param batches The handles, in the order of the definitions.
     /// @returns The handler with the handles.

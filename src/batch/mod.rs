@@ -132,12 +132,8 @@ impl Held {
         cancel: Option<NativeCancel>,
     ) -> Result<(), ErasedBatchError> {
         let call = async {
-            let promise = self
-                .bridge
-                .call
-                .call_async((self.id, step, other, cancel))
-                .await?;
-            promise.await
+            let args = (self.id, step, other, cancel);
+            self.bridge.call.call_async(args).await?.await
         };
         self.bridge.settle(call.await).await
     }
@@ -177,10 +173,7 @@ impl DynBatch for JsBatch {
     fn size(&self) -> Step<'static, usize> {
         let held = Arc::clone(&self.held);
         Box::pin(async move {
-            let size = async {
-                let promise = held.bridge.size.call_async((held.id,)).await?;
-                promise.await
-            };
+            let size = async { held.bridge.size.call_async((held.id,)).await?.await };
             let size = held.bridge.settle(size.await).await?;
             whole::<usize>(size, "size").map_err(|error| method_error(JsHandlerError::from(error)))
         })
