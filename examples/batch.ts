@@ -15,7 +15,7 @@ interface Search {
 }
 
 interface Transaction {
-  insert(row: LedgerRow): Promise<void>;
+  upsert(row: LedgerRow): Promise<void>;
   commit(): Promise<void>;
   rollback(): Promise<void>;
 }
@@ -42,17 +42,20 @@ class IndexLines implements Batch, Mergeable {
     this.lines.push(...other.lines);
   }
 
+  // Each line carries the event id, and the index stores a line under its id.
+  // So a second flush of the same lines changes nothing.
   async flush(signal: AbortSignal) {
     await search.bulk(this.lines, { signal });
   }
 }
 
-// One database transaction for each attempt. The factory opens it.
+// One database transaction for each batch object. The factory opens it. An
+// upsert keyed by the row id makes a second flush of the same rows harmless.
 class LedgerTx implements Batch {
   constructor(private readonly tx: Transaction) {}
 
   record(row: LedgerRow) {
-    return this.tx.insert(row);
+    return this.tx.upsert(row);
   }
 
   flush() {
@@ -70,7 +73,9 @@ const LEDGER = batch(async () => new LedgerTx(await pool.begin()));
 const handler = {
   async onMessage(context, message) {
     await context.batch(LINES, (lines) => {
-      lines.lines.push(JSON.stringify(message.payload));
+      lines.lines.push(
+        JSON.stringify({ id: message.payload.id, document: message.payload }),
+      );
     });
 
     await context.batch(LEDGER, (tx) => tx.record(message.payload));
