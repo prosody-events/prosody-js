@@ -4,9 +4,15 @@
 //! `MessageContext` from the `prosody` crate and exposes its functionality to
 //! Node.js through NAPI.
 //!
-//! The state vend, send, and excise methods allow `needless_pass_by_value`.
-//! napi passes a JavaScript string by value and copies each lint attribute
-//! onto its generated callback, where an `expect` would be unfulfilled.
+//! The state vend, send, and excise methods take a JavaScript string as an
+//! owned `String`, because napi passes it so. The module expects
+//! `needless_pass_by_value` for them. napi copies each attribute on a method
+//! onto its generated callback, where a method-level `expect` is unfulfilled.
+
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "napi passes JS strings as owned String"
+)]
 
 use crate::batch::NativeLease;
 use crate::client::EventMetadata;
@@ -255,7 +261,6 @@ impl NativeContext {
     /// @param metadata - The event metadata read off the payload object.
     /// @throws Error with a category if Prosody refuses the record.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn send(
         &self,
         topic: String,
@@ -277,7 +282,6 @@ impl NativeContext {
     /// @param key - The key to excise.
     /// @throws Error with a category if Prosody refuses the record.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn excise(&self, topic: String, key: String) -> napi::Result<()> {
         self.context
             .excise(topic.as_str().into(), &key)
@@ -300,7 +304,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named JSON value collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn value_state(&self, name: String) -> napi::Result<NativeJsonValueState> {
         let handle = self
             .context
@@ -314,7 +317,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named JSON map collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn map_state(&self, name: String) -> napi::Result<NativeJsonMapState> {
         let handle = self.context.map_state(&name).map_err(|e| state_error(&e))?;
         Ok(NativeJsonMapState {
@@ -325,7 +327,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named set collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn set_state(&self, name: String) -> napi::Result<NativeSetState> {
         let handle = self.context.set_state(&name).map_err(|e| state_error(&e))?;
         Ok(NativeSetState {
@@ -336,7 +337,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named JSON deque collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn deque_state(&self, name: String) -> napi::Result<NativeJsonDequeState> {
         let handle = self
             .context
@@ -350,7 +350,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named Kafka-message value collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn message_value_state(&self, name: String) -> napi::Result<NativeMessageValueState> {
         let handle = self
             .context
@@ -364,7 +363,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named Kafka-message map collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn message_map_state(&self, name: String) -> napi::Result<NativeMessageMapState> {
         let handle = self
             .context
@@ -378,7 +376,6 @@ impl NativeContext {
 
     /// Vends the state handle for the named Kafka-message deque collection.
     #[napi(writable = false)]
-    #[allow(clippy::needless_pass_by_value)]
     pub fn message_deque_state(&self, name: String) -> napi::Result<NativeMessageDequeState> {
         let handle = self
             .context
