@@ -53,9 +53,6 @@ mod published;
 /// Module exposing keyed-state collections and scan cursors to JavaScript.
 mod state;
 
-/// Module converting the subscription object that JavaScript passes.
-mod subscription;
-
 /// Module dealing with timer-related functionality and structures.
 mod timer;
 

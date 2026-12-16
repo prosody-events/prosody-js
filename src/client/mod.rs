@@ -1,14 +1,14 @@
+use crate::batch::{NativeBatches, definitions};
 use crate::client::config::{
     Configuration, ReadCacheOption, build_cassandra_config, build_consumer_builders,
     build_producer_config, read_cache_policy,
 };
-use crate::handler::JsHandler;
+use crate::handler::{JsHandler, NativeHandler};
 use crate::number::milliseconds;
 use crate::published::{
     NativePublishedDeque, NativePublishedMap, NativePublishedSet, NativePublishedValue,
 };
 use crate::state::state_error;
-use crate::subscription::JsSubscription;
 use napi::bindgen_prelude::Promise;
 use napi::{Error, Result};
 use napi_derive::napi;
@@ -362,24 +362,20 @@ impl NativeClient {
     /// Subscribes to receive messages using the provided event handler.
     ///
     /// @param eventHandler - The event handler to process received messages and
-    /// timers, and the batch definitions it registers.
+    /// timers.
+    /// @param batches - The batch definitions that the handler registers.
     /// @returns A promise that resolves when the subscription is established.
     /// @throws Error if a batch definition is invalid or the subscription
     /// fails.
-    #[napi(
-        writable = false,
-        ts_args_type = "eventHandler: { onMessage: (err: null | Error, args: [NativeContext, \
-                        Message, Record<string, string>]) => Promise<string>; onExcise: (err: \
-                        null | Error, args: [NativeContext, ExciseMessage, Record<string, \
-                        string>]) => Promise<string>; onTimer: (err: null | Error, args: \
-                        [NativeContext, Timer, Record<string, string>]) => Promise<string>; \
-                        isPermanent: (args: [Error]) => boolean; batches: NativeBatches }"
-    )]
-    pub async fn subscribe(&self, event_handler: JsSubscription) -> Result<()> {
-        let JsSubscription {
-            handler,
-            definitions,
-        } = event_handler;
+    #[napi(writable = false)]
+    pub async fn subscribe(
+        &self,
+        event_handler: NativeHandler,
+        batches: NativeBatches,
+    ) -> Result<()> {
+        let handler = JsHandler::new(event_handler);
+        let definitions = definitions(batches, handler.classifier())?;
+
         self.client
             .subscribe_with(definitions, move |handles| handler.with_batches(handles))
             .await

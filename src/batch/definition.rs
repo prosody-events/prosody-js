@@ -3,7 +3,7 @@
 use super::{BatchBridge, BatchCallArgs, BatchObjectArgs, Held, JsBatch, Step};
 use crate::handler::Classifier;
 use crate::number::{milliseconds, whole};
-use napi::bindgen_prelude::{Function, Promise};
+use napi::bindgen_prelude::Promise;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -23,25 +23,25 @@ const METHOD_BITS: [(u32, BatchMethods); 6] = [
 
 /// The batch definitions of a subscription and the callbacks that reach
 /// their objects.
-#[napi(object)]
-pub struct NativeBatches<'a> {
+#[napi(object, object_to_js = false)]
+pub struct NativeBatches {
     /// The definitions, in the order that the handler context names them.
-    pub definitions: Vec<NativeBatchDefinition<'a>>,
+    pub definitions: Vec<NativeBatchDefinition>,
     /// Calls a method of an object and resolves when the method settles.
-    pub call: Function<'a, BatchCallArgs, Promise<()>>,
+    pub call: ThreadsafeFunction<BatchCallArgs, Promise<()>, BatchCallArgs, Status, false>,
     /// Reads the size of an object.
-    pub size: Function<'a, BatchObjectArgs, Promise<f64>>,
+    pub size: ThreadsafeFunction<BatchObjectArgs, Promise<f64>, BatchObjectArgs, Status, false>,
     /// Releases an object that Rust no longer references.
-    pub release: Function<'a, BatchObjectArgs, ()>,
+    pub release: ThreadsafeFunction<BatchObjectArgs, (), BatchObjectArgs, Status, false>,
 }
 
 /// One batch definition.
-#[napi(object)]
-pub struct NativeBatchDefinition<'a> {
+#[napi(object, object_to_js = false)]
+pub struct NativeBatchDefinition {
     /// The name in errors, logs, and spans.
     pub name: String,
     /// Makes one object and resolves with its ID and methods.
-    pub make: Function<'a, (), Promise<NativeMade>>,
+    pub make: ThreadsafeFunction<(), Promise<NativeMade>, (), Status, false>,
     /// The method mask of a class factory. A function factory has none.
     pub class_methods: Option<u32>,
     /// The option keys that the user gave, with Prosody's names.
@@ -101,9 +101,9 @@ pub fn definitions(
     classifier: Classifier,
 ) -> Result<Vec<ErasedDefinition>> {
     let bridge = Arc::new(BatchBridge {
-        call: batches.call.build_threadsafe_function().build()?,
-        size: batches.size.build_threadsafe_function().build()?,
-        release: batches.release.build_threadsafe_function().build()?,
+        call: batches.call,
+        size: batches.size,
+        release: batches.release,
         classifier,
     });
 
@@ -112,7 +112,7 @@ pub fn definitions(
         .into_iter()
         .map(|definition| {
             let factory = JsFactory {
-                make: Arc::new(definition.make.build_threadsafe_function().build()?),
+                make: Arc::new(definition.make),
                 bridge: Arc::clone(&bridge),
             };
             ErasedDefinition::new(
