@@ -57,7 +57,10 @@ export interface Batch {
 
 /**
  * A batch object that can take the work of another object of its
- * definition. A definition with `maxWaitMs` requires it.
+ * definition. A definition with `maxWaitMs` requires it. Groups start only
+ * with `maxWaitMs`, and without it Prosody never calls `merge`. A group
+ * flushes a new object from the factory, so `flush` must get all its work
+ * through `merge`.
  */
 export interface Mergeable {
   /**
@@ -79,7 +82,9 @@ export interface BatchOptions {
   /**
    * The longest time in milliseconds that an attempt waits for the attempts
    * of other keys to join its group. The group flushes one object from the
-   * factory. Requires `merge`.
+   * factory. Requires `merge`. A class without `merge` fails `subscribe`.
+   * An object without `merge` from a factory function fails its event as
+   * transient, and Prosody retries the event until you fix the factory.
    */
   readonly maxWaitMs?: number;
   /**
