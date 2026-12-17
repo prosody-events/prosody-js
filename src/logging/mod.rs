@@ -3,6 +3,15 @@
 //! This module provides functionality to initialize and manage logging in the
 //! Prosody-JS library. It includes a swappable logger and JavaScript
 //! integration for logging.
+//!
+//! napi passes the logger to `set_logger` by value. It copies each attribute
+//! on a function onto its generated callback, where a function-level `expect`
+//! is unfulfilled, so the module expects `needless_pass_by_value`.
+
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "napi passes the logger by value"
+)]
 
 use crate::logging::js::JsLogger;
 use crate::logging::swappable::SwappableLogger;
@@ -114,9 +123,6 @@ pub fn shutdown_telemetry() -> napi::Result<()> {
 /// # Errors
 ///
 /// Returns an error if the thread-safe logger functions cannot be created.
-// napi passes the logger by value and copies this attribute onto its
-// generated callback, where `expect` would be unfulfilled.
-#[allow(clippy::needless_pass_by_value)]
 #[napi]
 pub fn set_logger(logger: Logger) -> napi::Result<()> {
     LOGGER.set_logger(JsLogger::new(&logger)?);

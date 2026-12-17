@@ -9,7 +9,8 @@ strategies, and integrated OpenTelemetry support for distributed tracing.
 - **Kafka Consumer**: Per-key ordering with cross-key concurrency, offset management, consumer groups
 - **Kafka Producer**: Idempotent delivery with configurable retries
 - **Timer System**: Persistent scheduled execution backed by Cassandra or in-memory store
-- **Quality of Service**: Fair scheduling limits concurrency and prevents failures from starving fresh traffic. Pipeline mode adds deferred retry and monopolization detection
+- **Quality of Service**: Fair scheduling limits concurrency and prevents failures from starving fresh traffic. Pipeline mode adds deferred retry and optional monopolization detection
+- **Key Runs and Batch Objects**: Process the queued messages of a busy key as one run, and collect the writes of many messages to another system in batch objects that Prosody flushes for you
 - **Distributed Tracing**: OpenTelemetry integration for tracing message flow across services
 - **Backpressure**: Stops reading a partition when handlers fall behind
 - **Mocking**: In-memory Kafka broker for tests (`mock: true`)
@@ -123,7 +124,7 @@ Prosody enables efficient, parallel processing of Kafka messages while maintaini
 ## Quality of Service
 
 All modes use **fair scheduling** to limit concurrency and distribute execution time. Pipeline mode adds **deferred
-retry** and **monopolization detection**.
+retry** and optional **monopolization detection**.
 
 ### Fair Scheduling (All Modes)
 
@@ -164,7 +165,7 @@ partition, applying backpressure upstream.
 
 ### Monopolization Detection (Pipeline Mode)
 
-Rejects keys that consume too much execution time.
+Rejects keys that consume too much execution time. It is off by default.
 
 The middleware tracks per-key execution time in 5-minute rolling windows. Keys exceeding 90% of window time are rejected
 with a transient error, routing them through defer.
@@ -174,7 +175,7 @@ with a transient error, routing them through defer.
 const client = await ProsodyClient.create({
   groupId: "my-consumer-group",
   subscribedTopics: "my-topic",
-  monopolizationEnabled: true, // Enable detection (default: true)
+  monopolizationEnabled: true, // Enable detection (default: false)
   monopolizationThreshold: 0.9, // Reject keys using >90% of window
   monopolizationWindowMs: 300000, // 5-minute window
 });
@@ -194,7 +195,8 @@ const client = await ProsodyClient.create({
 ```
 
 When a handler times out, `context.shouldCancel` becomes `true` and `context.onCancel()` resolves. The handler should
-exit promptly. If not specified, timeout defaults to 80% of `stallThresholdMs`.
+exit promptly. If not specified, timeout defaults to 80% of `stallThresholdMs`. A set timeout must be below
+`stallThresholdMs`, or the consumer does not start.
 
 ## Configuration
 
@@ -313,7 +315,7 @@ Each response error has one message.
 
 ### Pipeline Mode
 
-All messages must be processed. Retries indefinitely. Uses defer and monopolization detection.
+All messages must be processed. Retries indefinitely. Uses defer, and monopolization detection when you enable it.
 
 **Middleware stack:**
 
@@ -440,10 +442,16 @@ This prevents endless loops where a service consumes its own produced messages.
 
 ### Message Deduplication
 
-Prosody uses the JSON payload's `id` field to detect duplicate messages. For a consumer group and idempotence version,
-messages with the same ID, key, topic, and partition share a deduplication record. Other messages can arrive between duplicates.
-Prosody skips a duplicate while its record remains in the cache or persistent store. Deduplication is best-effort;
-handlers must remain idempotent.
+Prosody uses the identity of each message to detect duplicate messages. The identity is the `record-id` header. A
+message without the header uses the JSON payload's `id` field, or its Kafka offset without one.
+
+Every record that Prosody sends carries a `record-id` header: the payload's `id` field, or else an identity that Prosody
+makes. You never supply it. A consumer on Prosody 0.10.0 or later uses it to skip a copy of a record that it already
+processed.
+
+For a consumer group and idempotence version, messages with the same identity, key, topic, and partition share a
+deduplication record. Other messages can arrive between duplicates. Prosody skips a duplicate while its record remains
+in the cache or persistent store. Deduplication is best-effort; handlers must remain idempotent.
 
 Deduplication uses a two-tier approach:
 
@@ -451,9 +459,6 @@ Deduplication uses a two-tier approach:
   partition reassignments within the same process. Controlled by `idempotenceCacheSize` (default 8192).
 - **Cassandra-backed persistent store**: Survives restarts and rebalances across instances. TTL controlled by
   `idempotenceTtlSeconds` (default 7 days, i.e. 604800s).
-
-The producer also keeps a cache of the event IDs it sent. It skips a send that repeats a recent ID for the same topic
-and key. `idempotenceCacheSize` sets the capacity of this cache too.
 
 Deduplication is always active. `idempotenceCacheSize` must be greater than `0`; a value of `0` (via either the option
 or `PROSODY_IDEMPOTENCE_CACHE_SIZE=0`) is rejected when the client is constructed.
@@ -466,7 +471,7 @@ await client.send("my-topic", "key1", {
 });
 
 await client.send("my-topic", "key1", {
-  id: "msg-123", // Message will be skipped (duplicate)
+  id: "msg-123", // The consumer skips this duplicate
   content: "Hello again!",
 });
 
@@ -763,7 +768,7 @@ Why this works:
 
 A definition sets a collection's durable name, kind, and options. Register it once. Pass it to `context.state` in a handler.
 
-Do not reuse a durable name for a different collection kind or payload type. Create handles inside the handler. Do not retain handles or iterators.
+Do not reuse a durable name for a different collection kind or payload type. Create handles inside the handler. Do not retain handles or iterators. A handle fails after its handler call returns, so await every state operation before the handler returns.
 
 | Collection         | JSON payload | Kafka message     | Main operations                                                                            |
 | ------------------ | ------------ | ----------------- | ------------------------------------------------------------------------------------------ |
@@ -869,6 +874,207 @@ Map, set, and deque readers fetch data in chunks. They do not load the complete 
 The default cache window is five seconds. Set `readCache: { ttlMs }` to select a different window. Set `readCache: false` to bypass the cache. The client option `stateReadCache` sets the default for every reader and takes the same two forms.
 
 To stop publication, deploy the definition with `published: false`. Keep the definition registered during that deployment. Keep the subsystem configured during that deployment.
+
+## Key Runs and Batch Objects
+
+### Key runs
+
+While your handler processes a message, later messages with the same key wait in a queue. Prosody can process these
+queued messages together as one key run. It still calls your handler once for each message, in order. Each call reads
+the keyed-state changes of the calls before it. Prosody saves the keyed state and marks the messages done once for the
+whole run, so a key with a backlog clears it faster.
+
+Runs are on by default. `maxRunLength` sets the most messages in one run, from 1 to 512. The value 1 turns runs off.
+The default is half of `maxUncommitted`, which is 32 with the default settings. If you set `maxRunLength`,
+`maxUncommitted` must be at least two times that value, or the consumer does not start.
+
+A run takes only the messages that already wait. An excise record joins a run as a message does. A run ends before a
+timer, after a call that brings a batch object to its limit, and before a call that could take the run past half of
+the handler timeout.
+
+When the first message of a run fails, Prosody processes each message of the run again, alone. When a later message
+fails, the messages before it still complete: Prosody saves their keyed state, sends their held records, and marks
+them done. The failed message then processes alone, and your mode handles its failure as usual. The messages after it
+start a new run.
+
+Prosody cannot remove the work of one message from a batch object. So if the failed message used a batch object, the
+messages before it do not complete at once. Prosody processes them again as a shorter run, with new batch objects. A
+shutdown or a terminal error stops the whole run, and its messages process again later. So your handler must accept a
+second call for the same message, as it must for any retry. A `context.commit()` inside such a message can apply
+again.
+
+### Batch objects
+
+A batch object collects the writes that your handler makes to another system, so that the system gets them in one
+request. Examples are bulk index lines, the rows of one multi-row insert, and one open database transaction. Define a
+batch from a class or a factory with `batch()`, register it when you subscribe, and use the object in your handler:
+
+```typescript
+class IndexLines implements Batch, Mergeable {
+  lines: string[] = [];
+
+  get size() {
+    return this.lines.length;
+  }
+
+  merge(other: DeepReadonly<this>) {
+    this.lines.push(...other.lines);
+  }
+
+  // Each line carries the event id, and the index stores a line under its id.
+  // So a second flush of the same lines changes nothing.
+  async flush(signal: AbortSignal) {
+    await search.bulk(this.lines, { signal });
+  }
+}
+
+const LINES = batch(IndexLines, { maxSize: 500, maxWaitMs: 50 });
+
+await client.subscribe(
+  {
+    async onMessage(context, message) {
+      await context.batch(LINES, (lines) => {
+        lines.lines.push(
+          JSON.stringify({ id: message.payload.id, document: message.payload }),
+        );
+      });
+      return null;
+    },
+    async onExcise() {
+      return null;
+    },
+    async onTimer() {},
+  },
+  LINES,
+);
+```
+
+The factory makes an object at the first access in an attempt, and later accesses in that attempt get the same object.
+An attempt is one try at a message, a timer, or a key run. The calls of a run share the object. A retry is a new
+attempt, so it gets a new object.
+
+Prosody flushes each object once in an attempt that succeeds. Usually the flush runs after your handler calls, before
+Prosody saves the keyed state and marks the message done. A `context.commit()` flushes the current object earlier, and
+the next access gets a new object. With `maxWaitMs`, Prosody can instead flush the objects of several keys as one group
+object. See [Group flushes](#group-flushes).
+
+Make `flush` idempotent. A retry, a redelivery, or a failed group can make Prosody flush the same work again. Take the
+ids of the work from the messages.
+
+Prosody constructs a class with `new`, and it reads the batch methods from the class prototype when you subscribe. So
+declare them as methods, not as arrow-function fields. Any other function is a factory. It can be async and do I/O,
+such as `async () => new LedgerTx(await pool.begin())`.
+
+Use the object only inside the `context.batch()` callback. A commit and the end of the attempt wait for the callback to
+end, and Prosody does not flush work that you add after it. So inside the callback, Prosody refuses at once a
+`context.commit()`, a `commit()` of a keyed-state handle, and a second `context.batch()` call with the same definition.
+Each one rejects with a `TransientError`. The refusal fails the attempt only if your handler lets the error out.
+
+The object is valid only until the callback settles. A later use of the object or of its methods throws a `TypeError`.
+Do not keep a value that you read from it, such as an array or a method of a frozen object.
+
+### Batch methods and limits
+
+A batch object can have these methods:
+
+- `flush(signal)` (required) makes the work durable. Stop as soon as you can when `signal` aborts.
+- `preFlush(signal)` makes the work ready for a second phase. Prosody ends a successful attempt in two phases. The first
+  phase prepares the keyed-state changes, runs each `preFlush`, runs each other `flush`, and sends the held records,
+  all at the same time. The second phase runs only when every first-phase step succeeded. It calls `flush` of each
+  object that ran `preFlush`. This is not an atomic commit: one second-phase flush can fail after another succeeded.
+  Use `preFlush` only for a first step that expires by itself, such as a payment authorization or a hold with a time
+  limit.
+- `postFlush()` runs after Prosody saves the keyed state and marks the message done, for each object that flushed. It
+  is best effort: Prosody logs its error and changes nothing else.
+- `abort()` releases the work of a failed attempt. Prosody calls it at most once, for each object whose flush did not
+  succeed. An object that flushed gets no `abort()`, also when the attempt then fails. A failed flush can have
+  succeeded in part, so do not undo work that the other system committed. It is best effort, as `postFlush()` is.
+- `get size()` returns the size of the work, in your own unit, such as rows or bytes. `maxSize` needs it. Prosody
+  reads it after each call of a run, so keep it fast and free of I/O. A size that fails counts the object as full.
+- `merge(other)` adds the work of another object to this object. `maxWaitMs` needs it. See
+  [Group flushes](#group-flushes).
+
+An error from a method fails the attempt by its category, as an error from a handler does. So a `PermanentError` is
+permanent. The flush time does not count toward the handler timeout. Prosody cancels a `flush` or `preFlush` that runs
+too long, and its `signal` aborts. The cancel comes at the end of the handler timeout, or at the flush budget after the
+flushes start, whichever is later. The flush budget is a quarter of the smaller of the handler timeout and the stall
+threshold less the handler timeout. With the default settings it is 15 seconds.
+
+The limits:
+
+- `maxSize`: the largest size of one object. A run ends after the call that brings the object to this size or above.
+  The object then flushes at the end of the attempt, alone.
+- `maxMessages`: the most messages in one object. A run ends after the call that brings the object to this count. A
+  new object after a `context.commit()` counts from zero.
+
+A subscription takes at most 8 batch definitions. A limit of 0, an unknown option, or a class without a method that its
+options need makes `subscribe` fail.
+
+### Group flushes
+
+`merge` alone changes nothing, because groups start only when the batch also sets `maxWaitMs`. Without `maxWaitMs`, the
+object of each key flushes alone, and Prosody never calls `merge`. With `maxWaitMs`, an attempt can wait up to that many
+milliseconds before its flush, so that the attempts of other keys can join its group. For a group of two or more keys,
+Prosody calls the factory once more and merges the object of each key into that group object. Prosody then flushes the
+group object once, not the object that your handler wrote to. So `flush` must get all its work through `merge`, never
+from another field of a key's object, such as a connection or a transaction that it holds.
+
+A group of one key flushes its own object. If the group fails, each key gets its own object back and flushes it alone. A
+group failure never fails another key. A retry after a failure and a `context.commit()` never join a group.
+`postFlush()` runs on the object of each key, not on the group object.
+
+`merge` must copy the work of the other object into this object, and change only this object, as
+`Array.prototype.push` does. Read `other`, and do not change it. The group object must flush the same work, under the
+same ids, as its keys would flush alone.
+
+If a class without `merge` has a `maxWaitMs`, `subscribe` fails at once, and the error names the missing method.
+TypeScript also rejects `maxWaitMs` for a type without `merge`. If a factory function returns an object without `merge`,
+its event fails as transient. Prosody logs an error and retries the event until you fix the factory.
+
+No group goes past `maxSize` or `maxMessages`. An object at a limit flushes alone. `maxWaitMs` must not be above the
+flush budget. A `maxWaitMs` also needs `maxConcurrency` and `maxUncommitted` of at least 4. Otherwise `subscribe`
+fails.
+
+A factory that takes a connection from a pool must leave one free connection beyond what the waiting keys hold.
+Otherwise the group factory waits until the flush budget ends, and each key flushes alone. In mock mode, every group
+fails on purpose: Prosody runs the merges and then flushes each key's object alone, so your tests check both paths.
+
+### Held sends and commit()
+
+`context.send()` and `context.excise()` hold a record. Prosody sends the held records at the next `context.commit()`,
+or after your handler returns successfully. If your handler fails, Prosody drops the records that it still holds. A
+send through the client goes out at once, as before.
+
+Prosody sends the held records at the same time as it flushes the batch objects. If a flush fails, some records can
+already be out, and the retry sends them again. A held record keeps the same identity on each try, so a Prosody
+consumer skips the copy.
+
+`context.commit()` makes the work of the attempt so far durable while your handler runs. It sends the held records,
+flushes the batch objects, and saves the keyed state. A later failure does not undo it. The retry calls your handler
+again from the start, and it reads the saved keyed state. So write the handler to give the same result when it runs
+again: for example, set a value instead of adding to it. Prosody still marks the message done only at the end of the
+attempt.
+
+In a run, a `context.commit()` in one message also completes the messages before it, so a later failure does not
+process them again. A `commit()` of a keyed-state handle flushes the same work, but it completes no earlier message.
+
+Prosody also holds the answer to a request message, and sends it with the held records, at least once. In a run, the
+answer leaves at the end of the run or at a `context.commit()`, so a requester can wait longer.
+
+```typescript
+const LEDGER = batch(async () => new LedgerTx(await pool.begin()));
+
+async onMessage(context, message) {
+  await context.batch(LEDGER, (tx) => tx.record(message.payload));
+  context.send("ledger-events", message.key, { id: message.payload.id, posted: true });
+  await context.commit(); // The ledger rows and the event are out, even if a later step fails.
+  await notifyAccountOwner(message.key); // A later failure does not undo the commit.
+  return null;
+}
+```
+
+Await all work that uses the context before your handler returns. A batch access, a held send, a `context.commit()`,
+and a keyed-state handle fail after the handler call returns.
 
 ## OpenTelemetry Tracing
 
@@ -1187,14 +1393,14 @@ your changes before merging to `main`.
 - `state<V>(subsystem: string, definition: MapDefinition<V>): Promise<PublishedMap<V>>`: Open a read-only published map.
 - `state(subsystem: string, definition: SetDefinition): Promise<PublishedSet>`: Open a read-only published set.
 - `state<T>(subsystem: string, definition: DequeDefinition<T>): Promise<PublishedDeque<T>>`: Open a read-only published deque.
-- `subscribe<P = JsonValue, R = JsonValue>(eventHandler: EventHandler<P, R>): Promise<void>`: Subscribe with typed payload and response values.
+- `subscribe<P = JsonValue, R = JsonValue>(eventHandler: EventHandler<P, R>, ...batches: BatchDefinition<Batch>[]): Promise<void>`: Subscribe with typed payload and response values, and register the batch definitions that the handler uses.
 - `unsubscribe(): Promise<void>`: Stop the consumer. You can subscribe again later.
 - `shutdown(): Promise<void>`: Stop all client services. Concurrent and repeated calls await the same operation.
 - `[Symbol.asyncDispose](): Promise<void>`: Call `shutdown()` when an `await using` block ends.
 
 ### AdminClient
 
-- `new AdminClient(bootstrapServers)`: Create an admin client for the specified Kafka servers.
+- `new AdminClient(bootstrapServers, options?)`: Create an admin client for the specified Kafka servers. `options` takes `kafkaConnectionsMaxIdleMs`.
 - `createTopic(name, partitions, replicationFactor, options?)`: Create a Kafka topic. `options` takes `cleanupPolicy`, such as `"compact"`, and `retentionMs`. The cluster default applies to each setting you omit.
 - `deleteTopic(name)`: Delete a Kafka topic.
 
@@ -1246,6 +1452,13 @@ Timer scheduling methods:
 - `clearScheduled(): Promise<void>`: Removes all scheduled timers
 - `scheduled(): Promise<Date[]>`: Returns an array of all scheduled timer times
 
+Batch objects, held records, and commits (see [Key Runs and Batch Objects](#key-runs-and-batch-objects)):
+
+- `batch<T, R>(definition: BatchDefinition<T>, callback: (object: T) => MaybePromise<R>): Promise<R>`: Run the callback with the current object of a batch definition.
+- `send<P>(topic: string, key: string, payload: P & JsonCompatible<P>): void`: Hold a record until the next `commit()` or the end of the attempt.
+- `excise(topic: string, key: string): void`: Hold an excise record for a key.
+- `commit(): Promise<void>`: Send the held records, flush the batch objects, and save the keyed state of the attempt so far.
+
 Keyed-state binding:
 
 - `state(definition): ValueState<T> | MapState<V> | SetState | DequeState<T>`: Bind a registered collection for the current attempt. Message definitions return handles that contain `Message<P>`. An unregistered or mismatched definition throws `PermanentStateError`. See [Keyed State](#keyed-state).
@@ -1279,6 +1492,13 @@ Represents a timer that has fired, provided to the `onTimer` method:
 - `JsonValue`: Any recursively JSON-compatible value.
 - `JsonCompatible<T>`: Rejects non-JSON members in a known application type.
 - `MaybePromise<T>`: A value or a promise-like value.
+
+### Batches
+
+- `batch<T extends Batch>(factory: (new () => T) | (() => MaybePromise<T>), options?: BatchOptionsFor<T>): BatchDefinition<T>`: Define a batch from a class or a factory function. The name in errors, logs, and spans is the class or function name.
+- `Batch`: Has `flush(signal)`, and optionally `preFlush(signal)`, `postFlush()`, `abort()`, and a `size` getter.
+- `Mergeable`: Has `merge: (other: DeepReadonly<this>) => MaybePromise<void>`.
+- `BatchOptions`: `{ maxWaitMs?: number; maxSize?: number; maxMessages?: number }`. `BatchOptionsFor<T>` allows `maxWaitMs` only for a `Mergeable` object and `maxSize` only for an object with `size`. Prosody rejects an unknown key and a limit of 0 when the client subscribes.
 
 ### Keyed State
 

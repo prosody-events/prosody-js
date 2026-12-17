@@ -107,12 +107,15 @@ const nonce = () => Math.random().toString(36).slice(2);
 
 const withCompleteHandlers = (client) => {
   const subscribe = client.subscribe.bind(client);
-  client.subscribe = (handler) =>
-    subscribe({
-      onMessage: handler.onMessage?.bind(handler) ?? (() => null),
-      onExcise: handler.onExcise?.bind(handler) ?? (() => null),
-      onTimer: handler.onTimer?.bind(handler) ?? (() => {}),
-    });
+  client.subscribe = (handler, ...batches) =>
+    subscribe(
+      {
+        onMessage: handler.onMessage?.bind(handler) ?? (() => null),
+        onExcise: handler.onExcise?.bind(handler) ?? (() => null),
+        onTimer: handler.onTimer?.bind(handler) ?? (() => {}),
+      },
+      ...batches,
+    );
   return client;
 };
 

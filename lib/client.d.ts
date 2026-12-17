@@ -4,6 +4,7 @@
  */
 
 import type { Configuration, ConsumerState, Timer } from "../bindings";
+import type { Batch, BatchDefinition } from "./batch";
 import type { Context } from "./context";
 import type {
   ExciseMessage,
@@ -199,12 +200,14 @@ export declare class ProsodyClient implements AsyncDisposable {
    * Subscribes to receive messages using the provided event handler.
    *
    * @param eventHandler - The event handler to process received messages and timers.
+   * @param batches - The batch definitions that the handler uses through `context.batch()`.
    * @returns A promise that resolves when the subscription is successfully established and the consumer is ready to receive messages.
-   * @throws TypeError if any required handler method is missing.
-   * @throws Error if the subscription fails to establish.
+   * @throws TypeError if any required handler method is missing, or a batch does not come from `batch()`.
+   * @throws Error if Prosody rejects a batch definition or the subscription fails to establish.
    */
   subscribe<P = JsonValue, R = JsonValue>(
     eventHandler: EventHandler<P, R>,
+    ...batches: BatchDefinition<Batch>[]
   ): Promise<void>;
 
   /**

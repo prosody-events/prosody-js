@@ -28,6 +28,7 @@ describe("configuration validation", () => {
     "loaderDiscardThreshold",
     "maxConcurrency",
     "maxRetries",
+    "maxRunLength",
     "maxUncommitted",
     "monopolizationCacheSize",
     "peerCacheCapacity",
@@ -43,6 +44,8 @@ describe("configuration validation", () => {
     "deferMaxDelayMs",
     "fetchWaitMs",
     "idempotenceTtlSeconds",
+    "kafkaConnectionsMaxIdleMs",
+    "loaderCassandraTtlSeconds",
     "loaderSeekTimeoutMs",
     "maxRetryDelayMs",
     "monopolizationWindowMs",
@@ -102,6 +105,9 @@ describe("configuration validation", () => {
     ["partitionPrefetch", "1 MiB", "1 TiB", /partition_prefetch/],
     ["fetchMaxBytes", "16 MiB", "1 TiB", /fetch_max_bytes/],
     ["fetchWaitMs", 100, 0, /fetch_wait/],
+    ["maxRunLength", 1, 513, /max_run_length/],
+    ["kafkaConnectionsMaxIdleMs", 62000, 1000, /connections_max_idle/],
+    ["loaderCassandraTtlSeconds", 3600, 1, /cassandra_ttl/],
   ])("passes %s to Prosody", async (option, accepted, rejected, error) => {
     const subscribe = async (value) => {
       const configured = await ProsodyClient.create(

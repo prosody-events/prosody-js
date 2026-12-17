@@ -27,6 +27,7 @@ use napi::{Error, Status};
 use napi_derive::napi;
 use opentelemetry::propagation::{TextMapCompositePropagator, TextMapPropagator};
 use opentelemetry::trace::FutureExt;
+use prosody::batch::erased::ErasedBatchError;
 use prosody::codec::BinaryPayload;
 use prosody::consumer::event_context::{
     BoxDequeState, BoxMapState, BoxSetState, BoxValueState, ErasedCategory, ErasedStateError,
@@ -122,6 +123,22 @@ fn tagged_error(category: ErasedCategory, message: String) -> Error {
         token.to_owned(),
     )));
     error
+}
+
+/// Builds a transient category-tagged napi error.
+///
+/// @param message The human-readable error message.
+/// @returns The structured napi error.
+pub(crate) fn transient_error(message: String) -> Error {
+    tagged_error(ErasedCategory::Transient, message)
+}
+
+/// Converts an erased batch error into a category-tagged napi error.
+///
+/// @param error The erased batch error to convert.
+/// @returns The structured napi error carrying the error's category.
+pub(crate) fn batch_error(error: &ErasedBatchError) -> Error {
+    tagged_error(error.category(), error.message())
 }
 
 /// Converts an erased state error into a category-tagged napi error.

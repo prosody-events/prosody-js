@@ -11,7 +11,7 @@ pub use consumer::build_consumer_builders;
 pub(crate) use state::read_cache_policy;
 pub use state::{ReadCacheOption, StateCollectionConfig};
 
-use crate::number::{milliseconds, seconds, whole};
+use crate::number::{milliseconds, seconds};
 use napi::bindgen_prelude::Null;
 use napi::{Either, Error, Result};
 use napi_derive::napi;
@@ -40,9 +40,8 @@ pub struct Configuration {
     /// from a replica in the same zone.
     pub kafka_rack: Option<String>,
 
-    /// Capacity of both idempotence caches: the producer cache that skips a
-    /// repeated event ID, and the consumer cache that drops a duplicate
-    /// message. The consumer cache requires at least 1.
+    /// Capacity of the consumer cache that drops a duplicate message. It
+    /// requires at least 1.
     pub idempotence_cache_size: Option<f64>,
 
     /// Version string for cache-busting deduplication hashes.
@@ -69,10 +68,19 @@ pub struct Configuration {
     /// Maximum global concurrency limit.
     pub max_concurrency: Option<f64>,
 
-    /// Max number of uncommitted messages.
+    /// Most queued messages of one key that Prosody processes as one run,
+    /// from 1 to 512. The value 1 turns runs off. Uses
+    /// `PROSODY_MAX_RUN_LENGTH` when omitted, then half of `maxUncommitted`.
+    pub max_run_length: Option<f64>,
+
+    /// Max number of uncommitted messages, at most 1,024. A set value must be
+    /// at least two times a set `maxRunLength`. Uses
+    /// `PROSODY_MAX_UNCOMMITTED` when omitted, then the largest of 64, two
+    /// times `maxConcurrency`, and two times `maxRunLength`.
     pub max_uncommitted: Option<f64>,
 
-    /// Threshold determining when message processing has stalled.
+    /// Threshold determining when message processing has stalled, from 1 ms
+    /// to 24 hours.
     pub stall_threshold_ms: Option<f64>,
 
     /// Shutdown budget; handlers complete freely before cancellation fires
@@ -108,13 +116,20 @@ pub struct Configuration {
     /// requests. Uses `PROSODY_FETCH_WAIT` when omitted, then 500 ms.
     pub fetch_wait_ms: Option<f64>,
 
+    /// Time in milliseconds after which every Kafka client closes an idle
+    /// broker connection, from 62 seconds to 2^31 - 1 ms. Set it only when
+    /// the network drops idle connections. Uses
+    /// `PROSODY_KAFKA_CONNECTIONS_MAX_IDLE` when omitted, then no limit.
+    pub kafka_connections_max_idle_ms: Option<f64>,
+
     /// Operating mode.
     pub mode: Option<Mode>,
 
     /// Initial delay for exponential backoff in retries in milliseconds.
     pub retry_base_ms: Option<f64>,
 
-    /// Maximum number of retries.
+    /// Retries in low-latency mode before Prosody routes the failure to the
+    /// failure topic. Pipeline mode retries a transient error with no limit.
     pub max_retries: Option<f64>,
 
     /// Maximum delay between retries in milliseconds.
@@ -149,7 +164,7 @@ pub struct Configuration {
     pub cassandra_password: Option<String>,
 
     /// Retention period for persistent timer and deferral data in Cassandra,
-    /// in seconds.
+    /// in seconds. Must be at least 1 minute.
     pub cassandra_retention_seconds: Option<f64>,
 
     // Scheduler configuration
@@ -175,7 +190,7 @@ pub struct Configuration {
     pub scheduler_cache_size: Option<f64>,
 
     // Monopolization configuration
-    /// Whether monopolization detection is enabled.
+    /// Whether monopolization detection is enabled. Defaults to false.
     /// When disabled, the monopolization middleware is bypassed.
     pub monopolization_enabled: Option<bool>,
 
@@ -211,8 +226,9 @@ pub struct Configuration {
     /// Sliding window duration (in milliseconds) for failure rate tracking.
     pub defer_failure_window_ms: Option<f64>,
 
-    /// Maximum deferred store cache entries per Cassandra defer store.
-    /// Env: `PROSODY_DEFER_STORE_CACHE_SIZE`. Default: 8192.
+    /// Entries in each of the two defer caches of a consumer: deferred
+    /// messages and deferred timers. All partitions of the consumer share
+    /// them. Env: `PROSODY_DEFER_STORE_CACHE_SIZE`. Default: 8192.
     pub defer_store_cache_size: Option<f64>,
 
     // Kafka message loader configuration
@@ -224,14 +240,20 @@ pub struct Configuration {
     /// Env: `PROSODY_LOADER_SEEK_TIMEOUT`. Default: 30 seconds.
     pub loader_seek_timeout_ms: Option<f64>,
 
+    /// Time in seconds that the shared Cassandra cache keeps a loaded
+    /// message, from 1 minute to 20 years.
+    /// Env: `PROSODY_LOADER_CASSANDRA_TTL`. Default: 7 days.
+    pub loader_cassandra_ttl_seconds: Option<f64>,
+
     /// Messages to read sequentially before seeking.
     /// If next offset is within this threshold, reads rather than seeks.
     /// Env: `PROSODY_LOADER_DISCARD_THRESHOLD`. Default: 100.
     pub loader_discard_threshold: Option<f64>,
 
     // Timeout configuration
-    /// Fixed timeout duration for handler execution in milliseconds.
-    /// If unset, defaults to 80% of stall threshold.
+    /// Fixed timeout duration for handler execution in milliseconds. It must
+    /// be below the stall threshold. If unset, defaults to 80% of stall
+    /// threshold.
     pub timeout_ms: Option<f64>,
 
     // Telemetry emitter configuration
@@ -278,11 +300,11 @@ pub struct Configuration {
     /// storage engine selects its default.
     pub state_owned_cache_size: Option<String>,
 
-    /// Bytes of in-memory writes the local keyed-state cache holds for each
-    /// assigned partition before it flushes them to disk. Memory use scales
-    /// with the number of assigned partitions. Accepts a human-readable size.
-    /// Uses `PROSODY_STATE_MEMTABLE_SIZE` when omitted. Otherwise, the
-    /// storage engine's default of 64 MiB applies.
+    /// Bytes of in-memory writes that the local keyed-state cache holds for
+    /// all assigned partitions together before it flushes them to disk. Each
+    /// partition gets at most 64 MiB. Must be at least 8 MiB. Accepts a
+    /// human-readable size. Uses `PROSODY_STATE_MEMTABLE_SIZE` when omitted,
+    /// then 192 MiB.
     pub state_memtable_size: Option<String>,
 
     /// Capacity of the published-state read-through cache. Uses
@@ -372,8 +394,8 @@ pub fn build_producer_config(config: &Configuration) -> Result<ProducerConfigura
         builder.send_timeout(Some(milliseconds(value, "sendTimeoutMs")?));
     }
 
-    if let Some(value) = config.idempotence_cache_size {
-        builder.idempotence_cache_size(whole::<usize>(value, "idempotenceCacheSize")?);
+    if let Some(value) = config.kafka_connections_max_idle_ms {
+        builder.connections_max_idle(Some(milliseconds(value, "kafkaConnectionsMaxIdleMs")?));
     }
 
     Ok(builder)

@@ -15,6 +15,9 @@ export interface StateTransaction {
    * Durably commits the buffered operations mid-handler (at-least-once). The
    * committed changes survive a later rollback or a failed event. Resolves to
    * `"applied"` when it wrote buffered operations, or `"noOp"`.
+   *
+   * @throws TransientStateError at once inside a `context.batch()` callback,
+   *   because the commit would wait for that callback forever.
    */
   commit(): Promise<StoreOutcome>;
   /**

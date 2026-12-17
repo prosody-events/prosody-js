@@ -3,7 +3,8 @@
  * @module lib/context
  */
 
-import type { Message } from "./payload";
+import type { Batch, BatchDefinition } from "./batch";
+import type { JsonCompatible, MaybePromise, Message } from "./payload";
 import type {
   DequeDefinition,
   MapDefinition,
@@ -103,6 +104,65 @@ export declare class Context {
    * @throws Error if retrieval fails.
    */
   scheduled(): Promise<Array<Date>>;
+
+  /**
+   * Runs `callback` with the current object of a batch definition. The
+   * definition's factory makes the object at the first call in the attempt.
+   * Later calls in the attempt, and the calls of a run, get the same object
+   * until a {@link Context.commit} flushes it.
+   *
+   * The object is valid only until the callback settles. A later use of the
+   * object or of its methods throws. Do not keep a value that you read from
+   * it, such as an array or a method of a frozen object. A commit and the
+   * end of the attempt wait for the callback.
+   *
+   * @param definition - A definition that the subscription registered.
+   * @param callback - Adds work to the object.
+   * @returns The value of the callback.
+   * @throws TransientError at once for a second call with the same
+   *   definition inside its own callback, because it would wait forever.
+   * @throws TransientError or PermanentError if Prosody refuses the call or
+   *   the factory fails.
+   */
+  batch<T extends Batch, R>(
+    definition: BatchDefinition<T>,
+    callback: (object: T) => MaybePromise<R>,
+  ): Promise<R>;
+
+  /**
+   * Holds a record until the next {@link Context.commit} or the end of the
+   * attempt. If the handler fails, Prosody drops the records that it still
+   * holds. Prosody gives the record its identity.
+   *
+   * @param topic - The topic of the record.
+   * @param key - The key of the record.
+   * @param payload - The message payload (must be JSON-serializable).
+   * @throws TransientError or PermanentError if Prosody refuses the record.
+   */
+  send<P>(topic: string, key: string, payload: P & JsonCompatible<P>): void;
+
+  /**
+   * Holds an excise record for a key, as {@link Context.send} holds a
+   * record.
+   *
+   * @param topic - The topic of the record.
+   * @param key - The key to excise.
+   * @throws TransientError or PermanentError if Prosody refuses the record.
+   */
+  excise(topic: string, key: string): void;
+
+  /**
+   * Sends the held records, flushes the batch objects, and saves the keyed
+   * state of the attempt so far. A later failure does not undo it. The retry
+   * runs the handler again from the start, so the handler must give the same
+   * result when it runs again. In a run, it also completes the messages
+   * before this one.
+   *
+   * @throws TransientError at once inside a {@link Context.batch} callback,
+   *   because the commit would wait for that callback forever.
+   * @throws TransientError or PermanentError if a step fails.
+   */
+  commit(): Promise<void>;
 
   /**
    * Binds a registered message single-value collection, vending a handle whose
