@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/prosody-events/prosody-js/compare/prosody-v0.8.0...prosody-v0.9.0) (2026-12-17)
+
+
+### Features
+
+* **deps:** upgrade prosody to 0.10.0 ([#82](https://github.com/prosody-events/prosody-js/issues/82)) ([3d691e9](https://github.com/prosody-events/prosody-js/commit/3d691e932680be85e76fa28b4cf90e33695ff8bf))
+
 ## [0.8.0](https://github.com/prosody-events/prosody-js/compare/prosody-v0.7.0...prosody-v0.8.0) (2026-11-17)
 
 
